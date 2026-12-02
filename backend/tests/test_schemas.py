@@ -12,7 +12,7 @@ def test_dates_egales_levent_une_erreur_de_validation() -> None:
 
     # When / Then : l'erreur vient bien de date_fin
     with pytest.raises(ValidationError, match="date_fin"):
-        ReservationCreate(item_id=1, date_debut=jour, date_fin=jour)
+        ReservationCreate(item_id=1, borrower_id=1, date_debut=jour, date_fin=jour)
 
 
 def test_date_debut_passee_leve_une_erreur_de_validation() -> None:
@@ -22,4 +22,4 @@ def test_date_debut_passee_leve_une_erreur_de_validation() -> None:
 
     # When / Then : l'erreur vient bien de date_debut
     with pytest.raises(ValidationError, match="date_debut"):
-        ReservationCreate(item_id=1, date_debut=hier, date_fin=demain)
+        ReservationCreate(item_id=1, borrower_id=1, date_debut=hier, date_fin=demain)

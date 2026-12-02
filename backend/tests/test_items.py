@@ -2,25 +2,36 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
+from app.models import User
+
 
 # POST /items
 
 
-def test_creer_item_valide_renvoie_201_et_est_relisible(client: TestClient) -> None:
+def test_creer_item_valide_renvoie_201_et_est_relisible(client: TestClient, alice: User) -> None:
     # Given
-    corps = {"titre": "Vélo de ville", "tarif_jour": 8.5}
+    corps = {"owner_id": alice.id, "titre": "Vélo de ville", "tarif_jour": 8.5}
 
     # When
     creation = client.post("/items", json=corps)
 
-    # Then : GET renvoie le même item
+    # Then : GET renvoie le même item, avec son propriétaire
     assert creation.status_code == 201
     item = creation.json()
+    assert item["owner"] == {"id": alice.id, "display_name": "Alice"}
     assert client.get(f"/items/{item['id']}").json() == item
 
 
-def test_creer_item_avec_titre_trop_court_renvoie_422(client: TestClient) -> None:
-    response = client.post("/items", json={"titre": "ab", "tarif_jour": 5})
+def test_creer_item_avec_titre_trop_court_renvoie_422(client: TestClient, alice: User) -> None:
+    corps = {"owner_id": alice.id, "titre": "ab", "tarif_jour": 5}
+
+    response = client.post("/items", json=corps)
+
+    assert response.status_code == 422
+
+
+def test_creer_item_sans_proprietaire_renvoie_422(client: TestClient) -> None:
+    response = client.post("/items", json={"titre": "Vélo de ville", "tarif_jour": 5})
 
     assert response.status_code == 422
 
@@ -28,9 +39,11 @@ def test_creer_item_avec_titre_trop_court_renvoie_422(client: TestClient) -> Non
 # GET /items
 
 
-def test_lister_avec_q_filtre_sur_le_titre(client: TestClient, item_velo: dict[str, Any]) -> None:
+def test_lister_avec_q_filtre_sur_le_titre(
+    client: TestClient, alice: User, item_velo: dict[str, Any]
+) -> None:
     # Given : un second item qui ne doit pas ressortir
-    tente = client.post("/items", json={"titre": "Tente", "tarif_jour": 4})
+    tente = client.post("/items", json={"owner_id": alice.id, "titre": "Tente", "tarif_jour": 4})
     assert tente.status_code == 201
 
     # When
@@ -43,10 +56,10 @@ def test_lister_avec_q_filtre_sur_le_titre(client: TestClient, item_velo: dict[s
 
 
 def test_lister_avec_skip_et_limit_renvoie_la_bonne_page(
-    client: TestClient, item_velo: dict[str, Any]
+    client: TestClient, alice: User, item_velo: dict[str, Any]
 ) -> None:
     # Given : un second item
-    tente = client.post("/items", json={"titre": "Tente", "tarif_jour": 4})
+    tente = client.post("/items", json={"owner_id": alice.id, "titre": "Tente", "tarif_jour": 4})
     assert tente.status_code == 201
 
     # When : on saute le premier et on en prend un seul
@@ -59,10 +72,11 @@ def test_lister_avec_skip_et_limit_renvoie_la_bonne_page(
 
 
 def test_lister_avec_disponible_true_exclut_les_items_indisponibles(
-    client: TestClient, item_velo: dict[str, Any]
+    client: TestClient, alice: User, item_velo: dict[str, Any]
 ) -> None:
     # Given : un item indisponible en plus du vélo disponible
-    tente = client.post("/items", json={"titre": "Tente", "tarif_jour": 4, "disponible": False})
+    corps = {"owner_id": alice.id, "titre": "Tente", "tarif_jour": 4, "disponible": False}
+    tente = client.post("/items", json=corps)
     assert tente.status_code == 201
 
     # When
@@ -91,40 +105,13 @@ def test_lire_item_existant_renvoie_200(client: TestClient, item_velo: dict[str,
 
 
 def test_lire_item_absent_renvoie_404(client: TestClient) -> None:
-    response = client.get("/items/999")
-
-    assert response.status_code == 404
-
-
-# PUT /items/{id}
-
-
-def test_remplacer_item_efface_la_description(
-    client: TestClient, item_velo: dict[str, Any]
-) -> None:
-    # Given : le vélo a une description, le nouveau corps n'en a pas
-    item_id = item_velo["id"]
-
-    # When
-    response = client.put(f"/items/{item_id}", json={"titre": "Vélo de route", "tarif_jour": 12})
-
-    # Then : le titre change et la description disparaît, à la relecture aussi
-    assert response.status_code == 200
-    assert response.json()["titre"] == "Vélo de route"
-    relecture = client.get(f"/items/{item_id}").json()
-    assert relecture["titre"] == "Vélo de route"
-    assert relecture["description"] is None
-
-
-def test_remplacer_item_absent_renvoie_404(client: TestClient) -> None:
-    corps = {"titre": "Vélo de route", "tarif_jour": 12}
-
-    response = client.put("/items/999", json=corps)
+    response = client.get("/items/999999")
 
     assert response.status_code == 404
 
 
 # PATCH /items/{id}
+# Le PUT de la séance 1 n'existe plus : le contrat de la séance 4 ne garde que le PATCH.
 
 
 def test_modifier_un_champ_laisse_les_autres_inchanges(
@@ -144,7 +131,7 @@ def test_modifier_un_champ_laisse_les_autres_inchanges(
 
 
 def test_modifier_item_absent_renvoie_404(client: TestClient) -> None:
-    response = client.patch("/items/999", json={"titre": "Vélo de route"})
+    response = client.patch("/items/999999", json={"titre": "Vélo de route"})
 
     assert response.status_code == 404
 
@@ -167,6 +154,6 @@ def test_supprimer_item_renvoie_204_puis_404_a_la_lecture(
 
 
 def test_supprimer_item_absent_renvoie_404(client: TestClient) -> None:
-    response = client.delete("/items/999")
+    response = client.delete("/items/999999")
 
     assert response.status_code == 404

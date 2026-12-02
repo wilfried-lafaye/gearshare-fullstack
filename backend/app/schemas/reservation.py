@@ -9,6 +9,8 @@ class ReservationCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     item_id: int = Field(ge=1)
+    # TODO séance 5 : l'emprunteur sera l'utilisateur connecté, ce champ disparaîtra.
+    borrower_id: int = Field(ge=1)
     date_debut: date
     date_fin: date
 
@@ -28,11 +30,20 @@ class ReservationCreate(BaseModel):
         return self
 
 
+class ReservationUpdate(BaseModel):
+    """Corps de modification (PATCH) : la seule transition permise est l'annulation."""
+
+    model_config = ConfigDict(extra="forbid")
+    statut: Literal["annulee"]
+
+
 class ReservationRead(BaseModel):
-    """Réservation renvoyée par l'API."""
+    """Réservation renvoyée par l'API, construite depuis l'objet SQLAlchemy."""
+
+    model_config = ConfigDict(from_attributes=True)
 
     id: int
     item_id: int
     date_debut: date
     date_fin: date
-    statut: Literal["active", "annulee"]
+    statut: Literal["active", "annulee", "terminee"]
