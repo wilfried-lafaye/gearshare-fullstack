@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import get_db
 from app.core.config import settings
+from app.core.security import create_access_token
 from app.main import app
 from app.models import Base, User
 
@@ -68,14 +69,45 @@ def bob(db: Session) -> User:
 
 
 @pytest.fixture
-def item_velo(client: TestClient, alice: User) -> dict[str, Any]:
-    """Un item déjà créé, renvoyé tel que l'API l'expose."""
+def carol(db: Session) -> User:
+    """Tiers : ni propriétaire ni emprunteuse dans les tests."""
+    user = User(email="carol@esiee.fr", display_name="Carol", password_hash="x")
+    db.add(user)
+    db.flush()
+    return user
+
+
+def _bearer(user: User) -> dict[str, str]:
+    """En-tête d'authentification : le jeton est fabriqué directement, sans passer par le login."""
+    return {"Authorization": f"Bearer {create_access_token(user.id)}"}
+
+
+# Chaque identité a sa propre instance de TestClient : avec un client partagé, un test qui
+# demande `client` et `client_alice` n'aurait plus de client anonyme.
+# Les trois dépendent de `client` sans s'en servir : c'est lui qui branche la base de test.
+@pytest.fixture
+def client_alice(client: TestClient, alice: User) -> TestClient:
+    return TestClient(app, headers=_bearer(alice))
+
+
+@pytest.fixture
+def client_bob(client: TestClient, bob: User) -> TestClient:
+    return TestClient(app, headers=_bearer(bob))
+
+
+@pytest.fixture
+def client_carol(client: TestClient, carol: User) -> TestClient:
+    return TestClient(app, headers=_bearer(carol))
+
+
+@pytest.fixture
+def item_velo(client_alice: TestClient) -> dict[str, Any]:
+    """Un item d'Alice déjà créé, renvoyé tel que l'API l'expose."""
     corps = {
-        "owner_id": alice.id,
         "titre": "Vélo de ville",
         "description": "Trois vitesses",
         "tarif_jour": 8.5,
     }
-    response = client.post("/items", json=corps)
+    response = client_alice.post("/items", json=corps)
     assert response.status_code == 201
     return response.json()

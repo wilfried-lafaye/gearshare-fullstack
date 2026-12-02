@@ -14,5 +14,9 @@ class ConflitMetier(DomainError):
     """L'action est refusée par une règle métier (créneau pris, statut incompatible...)."""
 
 
+class EmailDejaUtilise(DomainError):
+    """Un compte existe déjà avec cette adresse email."""
+
+
 class AccesRefuse(DomainError):
     """L'utilisateur n'a pas le droit de faire cette action."""

@@ -1,4 +1,4 @@
-from app.core.exceptions import ConflitMetier, RessourceIntrouvable
+from app.core.exceptions import AccesRefuse, ConflitMetier, RessourceIntrouvable
 from app.models.reservation import Reservation
 from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
@@ -22,7 +22,7 @@ class ReservationService:
     def list(self, *, item_id: int | None, skip: int, limit: int) -> list[Reservation]:
         return self.reservations.find(item_id=item_id, skip=skip, limit=limit)
 
-    def create(self, data: ReservationCreate) -> Reservation:
+    def create(self, data: ReservationCreate, *, borrower_id: int) -> Reservation:
         item = self.items.get(data.item_id)
         if item is None:
             raise RessourceIntrouvable(f"Item {data.item_id} introuvable")
@@ -33,16 +33,23 @@ class ReservationService:
         return self.reservations.add(
             Reservation(
                 item_id=data.item_id,
-                borrower_id=data.borrower_id,
+                borrower_id=borrower_id,
                 date_debut=data.date_debut,
                 date_fin=data.date_fin,
                 statut="active",
             )
         )
 
-    def cancel(self, reservation_id: int) -> Reservation:
-        """Annule une réservation active ; toute autre réservation est un conflit."""
+    def cancel(self, reservation_id: int, *, current_user_id: int) -> Reservation:
+        """Annule une réservation active ; toute autre réservation est un conflit.
+
+        Réservé à l'emprunteur et au propriétaire de l'item.
+        """
         reservation = self.get(reservation_id)
+        est_emprunteur = reservation.borrower_id == current_user_id
+        est_proprietaire = reservation.item.owner_id == current_user_id
+        if not (est_emprunteur or est_proprietaire):
+            raise AccesRefuse("Seuls l'emprunteur et le propriétaire peuvent annuler cette réservation")
         if reservation.statut != "active":
             raise ConflitMetier(
                 f"Réservation {reservation_id} non annulable (statut : {reservation.statut})"

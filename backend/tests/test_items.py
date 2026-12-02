@@ -8,42 +8,52 @@ from app.models import User
 # POST /items
 
 
-def test_creer_item_valide_renvoie_201_et_est_relisible(client: TestClient, alice: User) -> None:
+def test_creer_item_valide_renvoie_201_et_est_relisible(
+    client: TestClient, client_alice: TestClient, alice: User
+) -> None:
     # Given
-    corps = {"owner_id": alice.id, "titre": "Vélo de ville", "tarif_jour": 8.5}
+    corps = {"titre": "Vélo de ville", "tarif_jour": 8.5}
 
     # When
-    creation = client.post("/items", json=corps)
+    creation = client_alice.post("/items", json=corps)
 
-    # Then : GET renvoie le même item, avec son propriétaire
+    # Then : le propriétaire vient du jeton, et la lecture reste publique (client anonyme)
     assert creation.status_code == 201
     item = creation.json()
     assert item["owner"] == {"id": alice.id, "display_name": "Alice"}
     assert client.get(f"/items/{item['id']}").json() == item
 
 
-def test_creer_item_avec_titre_trop_court_renvoie_422(client: TestClient, alice: User) -> None:
-    corps = {"owner_id": alice.id, "titre": "ab", "tarif_jour": 5}
+def test_creer_item_avec_titre_trop_court_renvoie_422(client_alice: TestClient) -> None:
+    corps = {"titre": "ab", "tarif_jour": 5}
 
-    response = client.post("/items", json=corps)
-
-    assert response.status_code == 422
-
-
-def test_creer_item_sans_proprietaire_renvoie_422(client: TestClient) -> None:
-    response = client.post("/items", json={"titre": "Vélo de ville", "tarif_jour": 5})
+    response = client_alice.post("/items", json=corps)
 
     assert response.status_code == 422
+
+
+def test_creer_item_avec_owner_id_dans_le_corps_renvoie_422(
+    client_alice: TestClient, bob: User
+) -> None:
+    # Given : Alice tente de publier au nom de Bob
+    corps = {"owner_id": bob.id, "titre": "Vélo de ville", "tarif_jour": 5}
+
+    # When
+    response = client_alice.post("/items", json=corps)
+
+    # Then : l'identité ne vient jamais du corps, le champ est refusé (extra="forbid")
+    assert response.status_code == 422
+    assert client_alice.get("/items").json() == []
 
 
 # GET /items
 
 
 def test_lister_avec_q_filtre_sur_le_titre(
-    client: TestClient, alice: User, item_velo: dict[str, Any]
+    client: TestClient, client_alice: TestClient, item_velo: dict[str, Any]
 ) -> None:
     # Given : un second item qui ne doit pas ressortir
-    tente = client.post("/items", json={"owner_id": alice.id, "titre": "Tente", "tarif_jour": 4})
+    tente = client_alice.post("/items", json={"titre": "Tente", "tarif_jour": 4})
     assert tente.status_code == 201
 
     # When
@@ -56,10 +66,10 @@ def test_lister_avec_q_filtre_sur_le_titre(
 
 
 def test_lister_avec_skip_et_limit_renvoie_la_bonne_page(
-    client: TestClient, alice: User, item_velo: dict[str, Any]
+    client: TestClient, client_alice: TestClient, item_velo: dict[str, Any]
 ) -> None:
     # Given : un second item
-    tente = client.post("/items", json={"owner_id": alice.id, "titre": "Tente", "tarif_jour": 4})
+    tente = client_alice.post("/items", json={"titre": "Tente", "tarif_jour": 4})
     assert tente.status_code == 201
 
     # When : on saute le premier et on en prend un seul
@@ -72,11 +82,11 @@ def test_lister_avec_skip_et_limit_renvoie_la_bonne_page(
 
 
 def test_lister_avec_disponible_true_exclut_les_items_indisponibles(
-    client: TestClient, alice: User, item_velo: dict[str, Any]
+    client: TestClient, client_alice: TestClient, item_velo: dict[str, Any]
 ) -> None:
     # Given : un item indisponible en plus du vélo disponible
-    corps = {"owner_id": alice.id, "titre": "Tente", "tarif_jour": 4, "disponible": False}
-    tente = client.post("/items", json=corps)
+    corps = {"titre": "Tente", "tarif_jour": 4, "disponible": False}
+    tente = client_alice.post("/items", json=corps)
     assert tente.status_code == 201
 
     # When
@@ -115,23 +125,23 @@ def test_lire_item_absent_renvoie_404(client: TestClient) -> None:
 
 
 def test_modifier_un_champ_laisse_les_autres_inchanges(
-    client: TestClient, item_velo: dict[str, Any]
+    client_alice: TestClient, item_velo: dict[str, Any]
 ) -> None:
     # Given
     item_id = item_velo["id"]
 
     # When : on n'envoie que le titre
-    response = client.patch(f"/items/{item_id}", json={"titre": "Vélo de route"})
+    response = client_alice.patch(f"/items/{item_id}", json={"titre": "Vélo de route"})
 
     # Then : le titre change, la description reste, à la relecture aussi
     assert response.status_code == 200
-    relecture = client.get(f"/items/{item_id}").json()
+    relecture = client_alice.get(f"/items/{item_id}").json()
     assert relecture["titre"] == "Vélo de route"
     assert relecture["description"] == "Trois vitesses"
 
 
-def test_modifier_item_absent_renvoie_404(client: TestClient) -> None:
-    response = client.patch("/items/999999", json={"titre": "Vélo de route"})
+def test_modifier_item_absent_renvoie_404(client_alice: TestClient) -> None:
+    response = client_alice.patch("/items/999999", json={"titre": "Vélo de route"})
 
     assert response.status_code == 404
 
@@ -140,20 +150,20 @@ def test_modifier_item_absent_renvoie_404(client: TestClient) -> None:
 
 
 def test_supprimer_item_renvoie_204_puis_404_a_la_lecture(
-    client: TestClient, item_velo: dict[str, Any]
+    client_alice: TestClient, item_velo: dict[str, Any]
 ) -> None:
     # Given
     item_id = item_velo["id"]
 
     # When
-    suppression = client.delete(f"/items/{item_id}")
+    suppression = client_alice.delete(f"/items/{item_id}")
 
     # Then
     assert suppression.status_code == 204
-    assert client.get(f"/items/{item_id}").status_code == 404
+    assert client_alice.get(f"/items/{item_id}").status_code == 404
 
 
-def test_supprimer_item_absent_renvoie_404(client: TestClient) -> None:
-    response = client.delete("/items/999999")
+def test_supprimer_item_absent_renvoie_404(client_alice: TestClient) -> None:
+    response = client_alice.delete("/items/999999")
 
     assert response.status_code == 404

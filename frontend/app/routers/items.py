@@ -4,6 +4,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app.api_client import ApiError, api_client
+from app.auth import Token
 from app.templating import templates
 
 router = APIRouter()
@@ -24,11 +25,13 @@ def new_item_form(request: Request) -> Response:
 
 
 def render_detail(
-    request: Request, item_id: int, status_code: int = 200, **contexte: Any
+    request: Request, item_id: int, token: str | None, status_code: int = 200, **contexte: Any
 ) -> Response:
     """Rend la page de détail d'un item avec ses réservations (partagée avec le router reservations)."""
     item = api_client.get_item(item_id)
-    reservations = api_client.list_reservations(item_id)
+    # L'item est public, les réservations non : sans cookie on ne les demande pas, pour que
+    # la page reste lisible par un visiteur. Avec un cookie, c'est le backend qui tranche (401).
+    reservations = api_client.list_reservations(token, item_id) if token else []
     return templates.TemplateResponse(
         request,
         "items/detail.html",
@@ -38,14 +41,15 @@ def render_detail(
 
 
 @router.get("/items/{item_id}", response_class=HTMLResponse)
-def item_detail(request: Request, item_id: int) -> Response:
-    """Page de détail d'un item, avec ses réservations."""
-    return render_detail(request, item_id)
+def item_detail(request: Request, item_id: int, token: Token) -> Response:
+    """Page de détail d'un item, avec ses réservations si l'utilisateur est connecté."""
+    return render_detail(request, item_id, token)
 
 
 @router.post("/items")
 def create_item(
     request: Request,
+    token: Token,
     titre: Annotated[str, Form()],
     tarif_jour: Annotated[float, Form()],
     description: Annotated[str, Form()] = "",
@@ -53,9 +57,8 @@ def create_item(
     disponible: Annotated[bool, Form()] = False,
 ) -> Response:
     """Reçoit le formulaire de création : 303 vers le détail, ou formulaire réaffiché en 422."""
+    # Pas de owner_id : le backend déduit le propriétaire du jeton.
     data = {
-        # TODO séance 5 : le propriétaire sera l'utilisateur connecté, déduit du jeton par le backend.
-        "owner_id": 1,  # utilisateur de démonstration (demo@esiee.fr)
         "titre": titre,
         # Un champ vide arrive en "" : on le transmet comme une absence de description.
         "description": description or None,
@@ -63,10 +66,10 @@ def create_item(
         "disponible": disponible,
     }
     try:
-        item = api_client.create_item(data)
+        item = api_client.create_item(token, data)
     except ApiError as exc:
         if exc.status_code != 422:
-            raise  # 503, etc. : le gestionnaire global s'en charge
+            raise  # 401, 503, etc. : le gestionnaire global s'en charge
         return templates.TemplateResponse(
             request,
             "items/form.html",

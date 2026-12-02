@@ -48,6 +48,8 @@ services:
     build: ./frontend
     environment:
       API_BASE_URL: http://backend:8000
+      # Réglage non secret : false en local (HTTP), true derrière HTTPS.
+      COOKIE_SECURE: "false"
     depends_on:
       - backend
     ports:

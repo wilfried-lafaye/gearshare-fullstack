@@ -37,9 +37,12 @@ class ApiClient:
     def __init__(self, base_url: str, timeout: float = 10) -> None:
         self._http = httpx.Client(base_url=base_url, timeout=timeout)
 
-    def _send(self, method: str, url: str, **kwargs: Any) -> Any:
+    # Le jeton est un paramètre de chaque appel, jamais un attribut : cette instance est
+    # partagée par toutes les requêtes, un jeton rangé ici servirait à l'utilisateur suivant.
+    def _send(self, method: str, url: str, *, token: str | None = None, **kwargs: Any) -> Any:
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
         try:
-            response = self._http.request(method, url, **kwargs)
+            response = self._http.request(method, url, headers=headers, **kwargs)
         except httpx.RequestError as exc:
             raise ApiError(503, "Le service est momentanément indisponible.") from exc
         if response.is_error:
@@ -58,32 +61,53 @@ class ApiClient:
         """Renvoie un item (`GET /items/{id}`) ; `ApiError` 404 s'il n'existe pas."""
         return self._send("GET", f"/items/{item_id}")
 
-    def create_item(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Crée un item (`POST /items`) ; `ApiError` 422 si les données sont invalides."""
-        return self._send("POST", "/items", json=data)
+    def login(self, email: str, password: str) -> dict[str, Any]:
+        """Connecte un utilisateur (`POST /auth/login`) ; `ApiError` 401 si les identifiants sont faux."""
+        # Formulaire OAuth2 : data= (encodé comme un formulaire), pas json=.
+        return self._send("POST", "/auth/login", data={"username": email, "password": password})
 
-    def list_reservations(self, item_id: int) -> list[dict[str, Any]]:
+    def register(self, email: str, password: str, display_name: str) -> dict[str, Any]:
+        """Crée un compte (`POST /auth/register`) ; `ApiError` 409 si l'email est pris, 422 si invalide."""
+        return self._send(
+            "POST",
+            "/auth/register",
+            json={"email": email, "password": password, "display_name": display_name},
+        )
+
+    # Les méthodes suivantes acceptent un jeton à None : le backend répondra 401,
+    # ce n'est pas au frontend de deviner si l'utilisateur est connecté.
+
+    def create_item(self, token: str | None, data: dict[str, Any]) -> dict[str, Any]:
+        """Crée un item (`POST /items`) ; `ApiError` 422 si les données sont invalides."""
+        return self._send("POST", "/items", token=token, json=data)
+
+    def list_reservations(self, token: str | None, item_id: int) -> list[dict[str, Any]]:
         """Liste les réservations d'un item (`GET /reservations?item_id=`)."""
-        return self._send("GET", "/reservations", params={"item_id": item_id})
+        return self._send("GET", "/reservations", token=token, params={"item_id": item_id})
 
     def create_reservation(
-        self, item_id: int, borrower_id: int, date_debut: date, date_fin: date
+        self, token: str | None, item_id: int, date_debut: date, date_fin: date
     ) -> dict[str, Any]:
         """Crée une réservation (`POST /reservations`) ; `ApiError` 409 si la période est prise, 422 si invalide."""
         return self._send(
             "POST",
             "/reservations",
+            token=token,
             json={
                 "item_id": item_id,
-                "borrower_id": borrower_id,
                 "date_debut": date_debut.isoformat(),
                 "date_fin": date_fin.isoformat(),
             },
         )
 
-    def update_reservation_statut(self, reservation_id: int, statut: str) -> dict[str, Any]:
-        """Change le statut d'une réservation (`PATCH /reservations/{id}`) ; `ApiError` 409 si non active."""
-        return self._send("PATCH", f"/reservations/{reservation_id}", json={"statut": statut})
+    def update_reservation_statut(
+        self, token: str | None, reservation_id: int, statut: str
+    ) -> dict[str, Any]:
+        """Change le statut d'une réservation (`PATCH /reservations/{id}`) ; `ApiError` 403 si
+        l'utilisateur n'y a pas droit, 409 si non active."""
+        return self._send(
+            "PATCH", f"/reservations/{reservation_id}", token=token, json={"statut": statut}
+        )
 
 
 api_client = ApiClient(base_url=os.environ["API_BASE_URL"])

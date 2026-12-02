@@ -9,8 +9,7 @@ class ItemCreate(BaseModel):
     """Corps de création (POST) d'un item."""
 
     model_config = ConfigDict(extra="forbid")  # refuse les champs inconnus (422)
-    # TODO séance 5 : le propriétaire sera l'utilisateur connecté, ce champ disparaîtra.
-    owner_id: int = Field(ge=1)
+    # Pas de owner_id : le propriétaire est l'utilisateur connecté, lu dans le jeton.
     titre: str = Field(min_length=3, max_length=120)
     description: str | None = Field(default=None, max_length=1000)
     # Mêmes limites que Numeric(8, 2) : un tarif trop précis est refusé (422), pas arrondi.

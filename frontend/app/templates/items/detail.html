@@ -32,7 +32,9 @@
   <p class="alerte alerte-succes">La réservation a été annulée.</p>
 {% endif %}
 
-{% if reservations %}
+{% if not request.cookies.get("access_token") %}
+  <p><a href="/connexion?suivant=/items/{{ item.id }}">Connectez-vous</a> pour voir les réservations de cet objet.</p>
+{% elif reservations %}
   <table>
     <thead>
       <tr><th>Du</th><th>Au</th><th>Statut</th><th></th></tr>

@@ -1,12 +1,18 @@
 from collections.abc import Generator
 from typing import Annotated
 
-from fastapi import Depends
+import jwt
+from fastapi import Depends, HTTPException
+from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
+from app.core.security import decode_access_token
 from app.db.session import SessionLocal
+from app.models.user import User
 from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
+from app.repositories.user import UserRepository
+from app.services.auth import AuthService
 from app.services.item import ItemService
 from app.services.reservation import ReservationService
 
@@ -41,3 +47,44 @@ def get_reservation_service(db: DbSession) -> ReservationService:
 
 
 ReservationServiceDep = Annotated[ReservationService, Depends(get_reservation_service)]
+
+
+def get_auth_service(db: DbSession) -> AuthService:
+    """Assemble le service des comptes sur la session de la requête."""
+    return AuthService(UserRepository(db))
+
+
+AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
+
+# Lit l'en-tête `Authorization: Bearer <jeton>` ; tokenUrl sert au bouton « Authorize » de Swagger.
+# auto_error=False : sans jeton, on reçoit None et on renvoie nous-mêmes le 401 commun.
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
+
+# Une seule réponse pour toutes les causes d'échec : un message détaillé aiderait l'attaquant.
+CREDENTIALS_EXCEPTION = HTTPException(
+    status_code=401,
+    detail="Identifiants invalides",
+    headers={"WWW-Authenticate": "Bearer"},
+)
+
+
+def get_current_user(
+    token: Annotated[str | None, Depends(oauth2_scheme)], db: DbSession
+) -> User:
+    """Renvoie l'utilisateur désigné par le jeton ; 401 si le jeton ou l'utilisateur est invalide."""
+    if token is None:
+        raise CREDENTIALS_EXCEPTION
+    try:
+        user_id = decode_access_token(token)
+    except (jwt.PyJWTError, KeyError, ValueError):
+        # Jeton malformé, mal signé, expiré, ou sans `sub` exploitable.
+        raise CREDENTIALS_EXCEPTION
+    # Relu en base : un compte supprimé ne doit plus pouvoir utiliser son ancien jeton.
+    user = UserRepository(db).get(user_id)
+    if user is None:
+        raise CREDENTIALS_EXCEPTION
+    return user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
