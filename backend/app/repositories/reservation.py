@@ -1,7 +1,7 @@
 from datetime import date
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.reservation import Reservation
 
@@ -35,6 +35,19 @@ class ReservationRepository:
             Reservation.date_debut < fin,
             Reservation.date_fin > debut,
         )
+        return list(self.db.scalars(stmt))
+
+    def find_terminees_de(
+        self, borrower_id: int, item_id: int | None = None
+    ) -> list[Reservation]:
+        """Emprunts terminés d'un emprunteur, limités à un item si `item_id` est donné."""
+        stmt = select(Reservation).where(
+            Reservation.borrower_id == borrower_id, Reservation.statut == "terminee"
+        )
+        if item_id is not None:
+            stmt = stmt.where(Reservation.item_id == item_id)
+        # Une requête pour tous les avis : `avis_laisse` ne relit pas la base à chaque emprunt.
+        stmt = stmt.options(selectinload(Reservation.avis)).order_by(Reservation.id)
         return list(self.db.scalars(stmt))
 
     def add(self, reservation: Reservation) -> Reservation:

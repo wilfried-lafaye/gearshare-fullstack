@@ -19,6 +19,12 @@ class ReservationService:
             raise RessourceIntrouvable(f"Réservation {reservation_id} introuvable")
         return reservation
 
+    # Placée avant `list` : une fois la méthode `list` définie, le nom `list` désigne cette
+    # méthode dans le corps de la classe, et l'annotation `list[Reservation]` ne s'évalue plus.
+    def list_terminees_de(self, borrower_id: int, *, item_id: int | None) -> list[Reservation]:
+        """Emprunts terminés de cet emprunteur : ceux qu'il peut évaluer ou a déjà évalués."""
+        return self.reservations.find_terminees_de(borrower_id, item_id)
+
     def list(self, *, item_id: int | None, skip: int, limit: int) -> list[Reservation]:
         return self.reservations.find(item_id=item_id, skip=skip, limit=limit)
 
@@ -55,4 +61,25 @@ class ReservationService:
                 f"Réservation {reservation_id} non annulable (statut : {reservation.statut})"
             )
         reservation.statut = "annulee"
+        return self.reservations.save(reservation)
+
+    def close(self, reservation_id: int, *, current_user_id: int) -> Reservation:
+        """Clôture un prêt actif : son statut passe à `terminee`.
+
+        Réservé au propriétaire de l'item. Un prêt déjà terminé ou annulé est un conflit.
+        """
+        reservation = self.get(reservation_id)
+        if reservation.item.owner_id != current_user_id:
+            raise AccesRefuse("Seul le propriétaire de l'objet peut clôturer ce prêt")
+        if reservation.statut == "terminee":
+            raise ConflitMetier(f"Le prêt {reservation_id} est déjà terminé")
+        if reservation.statut == "annulee":
+            raise ConflitMetier(
+                f"La réservation {reservation_id} est annulée, elle ne peut pas être clôturée"
+            )
+        if reservation.statut != "active":
+            raise ConflitMetier(
+                f"Réservation {reservation_id} non clôturable (statut : {reservation.statut})"
+            )
+        reservation.statut = "terminee"
         return self.reservations.save(reservation)

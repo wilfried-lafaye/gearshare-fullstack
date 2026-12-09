@@ -1,7 +1,6 @@
 from datetime import date, timedelta
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
 
@@ -12,15 +11,6 @@ def _corps(item_id: int, debut: int, fin: int) -> dict[str, Any]:
         "date_debut": str(date.today() + timedelta(days=debut)),
         "date_fin": str(date.today() + timedelta(days=fin)),
     }
-
-
-@pytest.fixture
-def reservation_active(client_bob: TestClient, item_velo: dict[str, Any]) -> dict[str, Any]:
-    """Une réservation active du vélo, du jour +10 au jour +15."""
-    response = client_bob.post("/reservations", json=_corps(item_velo["id"], 10, 15))
-
-    assert response.status_code == 201
-    return response.json()
 
 
 # POST /reservations
