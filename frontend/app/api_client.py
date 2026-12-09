@@ -61,6 +61,10 @@ class ApiClient:
         """Renvoie un item (`GET /items/{id}`) ; `ApiError` 404 s'il n'existe pas."""
         return self._send("GET", f"/items/{item_id}")
 
+    def get_reputation(self, user_id: int) -> dict[str, Any]:
+        """Renvoie la réputation d'un prêteur (`GET /users/{id}/reputation`), sans jeton : elle est publique."""
+        return self._send("GET", f"/users/{user_id}/reputation")
+
     def login(self, email: str, password: str) -> dict[str, Any]:
         """Connecte un utilisateur (`POST /auth/login`) ; `ApiError` 401 si les identifiants sont faux."""
         # Formulaire OAuth2 : data= (encodé comme un formulaire), pas json=.
@@ -77,13 +81,21 @@ class ApiClient:
     # Les méthodes suivantes acceptent un jeton à None : le backend répondra 401,
     # ce n'est pas au frontend de deviner si l'utilisateur est connecté.
 
+    def get_me(self, token: str | None) -> dict[str, Any]:
+        """Renvoie l'utilisateur connecté (`GET /auth/me`) ; `ApiError` 401 sans jeton valide."""
+        return self._send("GET", "/auth/me", token=token)
+
     def create_item(self, token: str | None, data: dict[str, Any]) -> dict[str, Any]:
         """Crée un item (`POST /items`) ; `ApiError` 422 si les données sont invalides."""
         return self._send("POST", "/items", token=token, json=data)
 
     def list_reservations(self, token: str | None, item_id: int) -> list[dict[str, Any]]:
         """Liste les réservations d'un item (`GET /reservations?item_id=`)."""
-        return self._send("GET", "/reservations", token=token, params={"item_id": item_id})
+        # limit=100 est le maximum de la route : avec le défaut (20), une réservation récente
+        # n'aurait aucun bouton à l'écran. Au-delà de 100, limite acceptée (voir le plan des avis).
+        return self._send(
+            "GET", "/reservations", token=token, params={"item_id": item_id, "limit": 100}
+        )
 
     def create_reservation(
         self, token: str | None, item_id: int, date_debut: date, date_fin: date
@@ -107,6 +119,30 @@ class ApiClient:
         l'utilisateur n'y a pas droit, 409 si non active."""
         return self._send(
             "PATCH", f"/reservations/{reservation_id}", token=token, json={"statut": statut}
+        )
+
+    def close_reservation(self, token: str | None, reservation_id: int) -> dict[str, Any]:
+        """Clôture un prêt (`POST /reservations/{id}/cloture`) ; `ApiError` 403 si l'utilisateur
+        n'est pas le propriétaire, 404 si absent, 409 s'il est déjà terminé ou annulé."""
+        return self._send("POST", f"/reservations/{reservation_id}/cloture", token=token)
+
+    def list_mes_emprunts_termines(self, token: str | None, item_id: int) -> list[dict[str, Any]]:
+        """Liste les emprunts terminés de l'utilisateur connecté pour un item
+        (`GET /reservations/mes-emprunts-termines?item_id=`), chacun avec `avis_laisse`."""
+        return self._send(
+            "GET", "/reservations/mes-emprunts-termines", token=token, params={"item_id": item_id}
+        )
+
+    def create_avis(
+        self, token: str | None, reservation_id: int, note: int | str, commentaire: str | None
+    ) -> dict[str, Any]:
+        """Dépose un avis (`POST /reservations/{id}/avis`) ; `ApiError` 404 si l'emprunt est
+        absent, 409 s'il n'est pas évaluable ou déjà évalué, 422 si la saisie est invalide."""
+        return self._send(
+            "POST",
+            f"/reservations/{reservation_id}/avis",
+            token=token,
+            json={"note": note, "commentaire": commentaire},
         )
 
 

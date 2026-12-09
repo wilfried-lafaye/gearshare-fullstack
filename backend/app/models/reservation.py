@@ -35,3 +35,13 @@ class Reservation(Base):
 
     item: Mapped["Item"] = relationship(back_populates="reservations")
     borrower: Mapped["User"] = relationship(back_populates="reservations")
+    # Un seul avis par réservation. La cascade supprime l'avis avec la réservation : sans elle,
+    # SQLAlchemy mettrait `avis.reservation_id` à NULL et la suppression d'un item échouerait.
+    avis: Mapped["Avis | None"] = relationship(
+        back_populates="reservation", uselist=False, cascade="all, delete-orphan"
+    )
+
+    @property
+    def avis_laisse(self) -> bool:
+        """Vrai si l'emprunteur a déjà évalué cet emprunt."""
+        return self.avis is not None

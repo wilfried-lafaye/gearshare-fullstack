@@ -46,3 +46,16 @@ class ReservationRead(BaseModel):
     date_debut: date
     date_fin: date
     statut: Literal["active", "annulee", "terminee"]
+
+
+class EmpruntTermineRead(BaseModel):
+    """Emprunt terminé de l'utilisateur connecté, avec ce qu'il lui reste à faire."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    item_id: int
+    date_debut: date
+    date_fin: date
+    # Pas d'emprunteur : c'est toujours l'utilisateur du jeton.
+    avis_laisse: bool

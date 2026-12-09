@@ -14,9 +14,34 @@
 <p>Tarif : {{ item.tarif_jour }} € / jour</p>
 <p>Statut : {{ "Disponible" if item.disponible else "Indisponible" }}</p>
 
+<h2>Prêteur</h2>
+
+<p>Prêté par {{ item.owner.display_name }}</p>
+{% if reputation.nombre_avis %}
+  {# L'API renvoie un nombre (4.5) : la virgule française est mise ici. #}
+  <p>{{ ("%.1f"|format(reputation.note_moyenne))|replace(".", ",") }} sur 5 ({{ reputation.nombre_avis }} avis)</p>
+  <ul>
+    {% for avis in reputation.avis %}
+      <li>
+        {{ avis.note }} sur 5, par {{ avis.auteur.display_name }}, le {{ avis.created_at[:10] }}
+        {# Affiché par {{ }} : Jinja échappe le HTML, un commentaire ne peut pas injecter de balise. #}
+        {% if avis.commentaire %}<br>{{ avis.commentaire }}{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>Pas encore d'avis</p>
+{% endif %}
+
+{# Un avis refusé affiche son message à côté de son formulaire, plus bas. Si ce formulaire n'est
+   pas (ou plus) à l'écran (emprunt introuvable, déjà évalué), le message reste ici. #}
+{% set peut_evaluer = mes_emprunts and not (moi and moi.id == item.owner.id) %}
+{% set ids_a_evaluer = mes_emprunts|rejectattr("avis_laisse")|map(attribute="id")|list if peut_evaluer else [] %}
+{% set erreur_dans_formulaire = saisie_avis and saisie_avis.reservation_id in ids_a_evaluer %}
+
 <h2>Réservations</h2>
 
-{% if erreurs %}
+{% if erreurs and not erreur_dans_formulaire %}
   <div class="alerte alerte-erreur">
     <ul>
       {% for message in erreurs %}
@@ -30,6 +55,12 @@
 {% endif %}
 {% if request.query_params.get("annulation") == "ok" %}
   <p class="alerte alerte-succes">La réservation a été annulée.</p>
+{% endif %}
+{% if request.query_params.get("cloture") == "ok" %}
+  <p class="alerte alerte-succes">Le prêt est clôturé.</p>
+{% endif %}
+{% if request.query_params.get("avis") == "ok" %}
+  <p class="alerte alerte-succes">Votre avis est enregistré.</p>
 {% endif %}
 
 {% if not request.cookies.get("access_token") %}
@@ -52,6 +83,13 @@
                 <input type="hidden" name="item_id" value="{{ item.id }}">
                 <button type="submit">Annuler</button>
               </form>
+              {# Affichage seulement : le backend refuse la clôture à tout autre que le propriétaire. #}
+              {% if moi and moi.id == item.owner.id %}
+                <form method="post" action="/reservations/{{ reservation.id }}/cloture">
+                  <input type="hidden" name="item_id" value="{{ item.id }}">
+                  <button type="submit">Clôturer le prêt</button>
+                </form>
+              {% endif %}
             {% endif %}
           </td>
         </tr>
@@ -60,6 +98,52 @@
   </table>
 {% else %}
   <p>Aucune réservation pour cet objet.</p>
+{% endif %}
+
+{# Le propriétaire ne s'évalue pas lui-même : pas de formulaire pour lui. Affichage seulement,
+   le backend refuse de toute façon (403). #}
+{% if peut_evaluer %}
+  <h2>Vos emprunts terminés de cet objet</h2>
+
+  <ul>
+    {% for emprunt in mes_emprunts %}
+      <li>
+        Du {{ emprunt.date_debut }} au {{ emprunt.date_fin }}
+        {% if emprunt.avis_laisse %}
+          : Avis laissé
+        {% else %}
+          {# La saisie refusée n'est remise que dans le formulaire de l'emprunt concerné. #}
+          {% set saisie_ici = saisie_avis if saisie_avis and saisie_avis.reservation_id == emprunt.id else none %}
+          {% if saisie_ici and erreurs %}
+            <div class="alerte alerte-erreur">
+              <ul>
+                {% for message in erreurs %}
+                  <li>{{ message }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+          {% endif %}
+          <form method="post" action="/reservations/{{ emprunt.id }}/avis">
+            <input type="hidden" name="item_id" value="{{ item.id }}">
+            <label for="note-{{ emprunt.id }}">Note</label>
+            {# Pas de `required` : une note oubliée est refusée par le backend, avec son message. #}
+            <select id="note-{{ emprunt.id }}" name="note">
+              <option value="">Choisir une note de 1 à 5</option>
+              {% for valeur in range(1, 6) %}
+                <option value="{{ valeur }}"
+                        {% if saisie_ici and saisie_ici.note == valeur|string %}selected{% endif %}>{{ valeur }}</option>
+              {% endfor %}
+            </select>
+            <label for="commentaire-{{ emprunt.id }}">Commentaire (facultatif, 500 caractères au plus)</label>
+            {# Pas de `maxlength` : un commentaire trop long est refusé par le backend, et la
+               saisie est conservée. #}
+            <textarea id="commentaire-{{ emprunt.id }}" name="commentaire" rows="3">{{ saisie_ici.commentaire if saisie_ici else "" }}</textarea>
+            <button type="submit">Laisser un avis</button>
+          </form>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
 {% endif %}
 
 <h2>Réserver</h2>

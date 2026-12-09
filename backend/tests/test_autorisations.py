@@ -9,6 +9,7 @@
 | Toute route /reservations      | 401     |                              |       |
 | Créer une réservation          | 401     | 201 (emprunteur = jeton)     |       |
 | Annuler une réservation        | 401     | 200 (emprunteur, propriétaire) | 403 |
+| Clôturer un prêt               | 401     | 200 (propriétaire)           | 403   |
 """
 
 from datetime import date, timedelta
@@ -33,14 +34,6 @@ def _reservation(item_id: int) -> dict[str, Any]:
         "date_debut": str(date.today() + timedelta(days=10)),
         "date_fin": str(date.today() + timedelta(days=15)),
     }
-
-
-@pytest.fixture
-def reservation_de_bob(client_bob: TestClient, item_velo: dict[str, Any]) -> dict[str, Any]:
-    """Bob a réservé le vélo d'Alice."""
-    response = client_bob.post("/reservations", json=_reservation(item_velo["id"]))
-    assert response.status_code == 201
-    return response.json()
 
 
 def _est_un_401(response) -> None:
@@ -154,9 +147,9 @@ def test_anonyme_ne_peut_pas_lister_les_reservations(client: TestClient) -> None
 
 
 def test_anonyme_ne_peut_pas_lire_une_reservation(
-    client: TestClient, reservation_de_bob: dict[str, Any]
+    client: TestClient, reservation_active: dict[str, Any]
 ) -> None:
-    response = client.get(f"/reservations/{reservation_de_bob['id']}")
+    response = client.get(f"/reservations/{reservation_active['id']}")
 
     _est_un_401(response)
 
@@ -170,21 +163,21 @@ def test_anonyme_ne_peut_pas_creer_une_reservation(
 
 
 def test_anonyme_ne_peut_pas_annuler_une_reservation(
-    client: TestClient, client_bob: TestClient, reservation_de_bob: dict[str, Any]
+    client: TestClient, client_bob: TestClient, reservation_active: dict[str, Any]
 ) -> None:
-    response = client.patch(f"/reservations/{reservation_de_bob['id']}", json=ANNULATION)
+    response = client.patch(f"/reservations/{reservation_active['id']}", json=ANNULATION)
 
     # Then : refusé, et la réservation est toujours active
     _est_un_401(response)
-    relecture = client_bob.get(f"/reservations/{reservation_de_bob['id']}").json()
+    relecture = client_bob.get(f"/reservations/{reservation_active['id']}").json()
     assert relecture["statut"] == "active"
 
 
 def test_reservation_creee_appartient_a_l_utilisateur_du_jeton(
-    db: Session, reservation_de_bob: dict[str, Any], bob: User
+    db: Session, reservation_active: dict[str, Any], bob: User
 ) -> None:
     # Then : l'emprunteur n'est pas dans la réponse de l'API, on le lit en base
-    reservation = db.get(Reservation, reservation_de_bob["id"])
+    reservation = db.get(Reservation, reservation_active["id"])
 
     assert reservation.borrower_id == bob.id
 
@@ -204,27 +197,27 @@ def test_reservation_avec_borrower_id_dans_le_corps_renvoie_422(
 
 
 def test_emprunteur_peut_annuler_sa_reservation(
-    client_bob: TestClient, reservation_de_bob: dict[str, Any]
+    client_bob: TestClient, reservation_active: dict[str, Any]
 ) -> None:
-    response = client_bob.patch(f"/reservations/{reservation_de_bob['id']}", json=ANNULATION)
+    response = client_bob.patch(f"/reservations/{reservation_active['id']}", json=ANNULATION)
 
     assert response.status_code == 200
 
 
 def test_proprietaire_de_l_item_peut_annuler_la_reservation(
-    client_alice: TestClient, reservation_de_bob: dict[str, Any]
+    client_alice: TestClient, reservation_active: dict[str, Any]
 ) -> None:
-    response = client_alice.patch(f"/reservations/{reservation_de_bob['id']}", json=ANNULATION)
+    response = client_alice.patch(f"/reservations/{reservation_active['id']}", json=ANNULATION)
 
     assert response.status_code == 200
 
 
 def test_tiers_ne_peut_pas_annuler_la_reservation(
-    client_bob: TestClient, client_carol: TestClient, reservation_de_bob: dict[str, Any]
+    client_bob: TestClient, client_carol: TestClient, reservation_active: dict[str, Any]
 ) -> None:
-    response = client_carol.patch(f"/reservations/{reservation_de_bob['id']}", json=ANNULATION)
+    response = client_carol.patch(f"/reservations/{reservation_active['id']}", json=ANNULATION)
 
     # Then : refusé, et la réservation est toujours active
     assert response.status_code == 403
-    relecture = client_bob.get(f"/reservations/{reservation_de_bob['id']}").json()
+    relecture = client_bob.get(f"/reservations/{reservation_active['id']}").json()
     assert relecture["statut"] == "active"

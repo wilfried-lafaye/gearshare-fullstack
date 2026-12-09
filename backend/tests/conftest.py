@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -110,4 +111,27 @@ def item_velo(client_alice: TestClient) -> dict[str, Any]:
     }
     response = client_alice.post("/items", json=corps)
     assert response.status_code == 201
+    return response.json()
+
+
+@pytest.fixture
+def reservation_active(client_bob: TestClient, item_velo: dict[str, Any]) -> dict[str, Any]:
+    """Bob a réservé le vélo d'Alice du jour +10 au jour +15 : une réservation active."""
+    corps = {
+        "item_id": item_velo["id"],
+        "date_debut": str(date.today() + timedelta(days=10)),
+        "date_fin": str(date.today() + timedelta(days=15)),
+    }
+    response = client_bob.post("/reservations", json=corps)
+    assert response.status_code == 201
+    return response.json()
+
+
+@pytest.fixture
+def emprunt_termine(
+    client_alice: TestClient, reservation_active: dict[str, Any]
+) -> dict[str, Any]:
+    """L'emprunt du vélo d'Alice par Bob, clôturé par Alice : il peut recevoir un avis."""
+    response = client_alice.post(f"/reservations/{reservation_active['id']}/cloture")
+    assert response.status_code == 200
     return response.json()

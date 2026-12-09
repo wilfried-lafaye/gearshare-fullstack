@@ -29,13 +29,29 @@ def render_detail(
 ) -> Response:
     """Rend la page de détail d'un item avec ses réservations (partagée avec le router reservations)."""
     item = api_client.get_item(item_id)
+    # Lue après l'item : si l'item est absent, le 404 est déjà parti et aucune réputation
+    # n'est demandée. Publique, donc sans jeton.
+    reputation = api_client.get_reputation(item["owner"]["id"])
     # L'item est public, les réservations non : sans cookie on ne les demande pas, pour que
     # la page reste lisible par un visiteur. Avec un cookie, c'est le backend qui tranche (401).
     reservations = api_client.list_reservations(token, item_id) if token else []
+    # `moi` ne sert qu'à l'affichage (bouton « Clôturer » pour le propriétaire) : le jeton
+    # n'est pas vérifié ici, c'est le backend qui dit qui est connecté et qui refuse (403).
+    moi = api_client.get_me(token) if token else None
+    # Les emprunts terminés de l'utilisateur connecté pour cet item : c'est le backend qui
+    # sait lesquels sont les siens (jeton) et lesquels sont déjà évalués.
+    mes_emprunts = api_client.list_mes_emprunts_termines(token, item_id) if token else []
     return templates.TemplateResponse(
         request,
         "items/detail.html",
-        {"item": item, "reservations": reservations, **contexte},
+        {
+            "item": item,
+            "reputation": reputation,
+            "reservations": reservations,
+            "moi": moi,
+            "mes_emprunts": mes_emprunts,
+            **contexte,
+        },
         status_code=status_code,
     )
 
