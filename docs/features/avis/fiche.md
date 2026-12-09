@@ -240,6 +240,11 @@ prêt, absente de l'existant, et une quinzaine de cas de refus à tester.
 | 5. Comment la fiche d'un objet reconnaît-elle les emprunts de l'utilisateur connecté ? | Exposer l'emprunteur dans la représentation d'une réservation. Simple, mais rend visible qui a emprunté quoi à tout utilisateur connecté. | Une lecture dédiée « mes emprunts à évaluer » pour l'utilisateur connecté. Rien d'exposé en plus, une route supplémentaire. | **B.** On n'expose pas qui a emprunté quoi aux autres utilisateurs. |
 | 6. Combien d'avis afficher sur la fiche d'un objet ? | Tous, du plus récent au plus ancien. | Les plus récents seulement (nombre à fixer), la moyenne et le total restant calculés sur tous. | **A.** Pas de pagination à écrire, le volume est faible. |
 
+Précision apportée à la rédaction du plan (2026-12-09), sur la décision 5 : la lecture dédiée
+renvoie tous les emprunts terminés de l'utilisateur connecté, chacun avec un indicateur
+`avis_laisse`, et non les seuls emprunts « à évaluer ». Sans cela, AC-03.2 (« Avis laissé ») ne
+peut pas s'afficher à chaque visite.
+
 ## 8. MVP et itérations suivantes
 
 - **MVP** : US-04 (prérequis, livrée en premier), US-01, US-02 et US-03. Sans US-03, l'emprunteur n'a aucun accès au formulaire et la
