@@ -40,18 +40,18 @@ class AvisService:
         reservation = self.reservations.get(reservation_id)
         if reservation is None:
             raise RessourceIntrouvable(f"Emprunt {reservation_id} introuvable")
-        if reservation.borrower_id != auteur_id:
-            raise AccesRefuse("Seul l'emprunteur de cet emprunt peut l'évaluer")
         # Le prêteur est le propriétaire de l'objet : il n'est jamais lu dans la requête.
         preteur_id = reservation.item.owner_id
+        # Vérifié avant « seul l'emprunteur » : le prêteur qui vise l'emprunt de son objet
+        # reçoit ce message, qu'il en soit l'emprunteur ou non (AC-01.5).
         if preteur_id == auteur_id:
             raise AccesRefuse("Un prêteur ne peut pas s'évaluer lui-même")
+        if reservation.borrower_id != auteur_id:
+            raise AccesRefuse("Seul l'emprunteur de cet emprunt peut l'évaluer")
         if reservation.statut == "active":
             raise ConflitMetier("Cet emprunt n'est pas terminé")
         if reservation.statut == "annulee":
             raise ConflitMetier("Cet emprunt n'a pas eu lieu : la réservation a été annulée")
-        if reservation.statut != "terminee":
-            raise ConflitMetier(f"Emprunt non évaluable (statut : {reservation.statut})")
         if self.avis.get_par_reservation(reservation_id) is not None:
             raise ConflitMetier(DEJA_EVALUE)
         avis = self.avis.add(

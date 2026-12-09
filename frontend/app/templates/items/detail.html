@@ -33,9 +33,15 @@
   <p>Pas encore d'avis</p>
 {% endif %}
 
+{# Un avis refusé affiche son message à côté de son formulaire, plus bas. Si ce formulaire n'est
+   pas (ou plus) à l'écran (emprunt introuvable, déjà évalué), le message reste ici. #}
+{% set peut_evaluer = mes_emprunts and not (moi and moi.id == item.owner.id) %}
+{% set ids_a_evaluer = mes_emprunts|rejectattr("avis_laisse")|map(attribute="id")|list if peut_evaluer else [] %}
+{% set erreur_dans_formulaire = saisie_avis and saisie_avis.reservation_id in ids_a_evaluer %}
+
 <h2>Réservations</h2>
 
-{% if erreurs %}
+{% if erreurs and not erreur_dans_formulaire %}
   <div class="alerte alerte-erreur">
     <ul>
       {% for message in erreurs %}
@@ -96,7 +102,7 @@
 
 {# Le propriétaire ne s'évalue pas lui-même : pas de formulaire pour lui. Affichage seulement,
    le backend refuse de toute façon (403). #}
-{% if mes_emprunts and not (moi and moi.id == item.owner.id) %}
+{% if peut_evaluer %}
   <h2>Vos emprunts terminés de cet objet</h2>
 
   <ul>
@@ -108,6 +114,15 @@
         {% else %}
           {# La saisie refusée n'est remise que dans le formulaire de l'emprunt concerné. #}
           {% set saisie_ici = saisie_avis if saisie_avis and saisie_avis.reservation_id == emprunt.id else none %}
+          {% if saisie_ici and erreurs %}
+            <div class="alerte alerte-erreur">
+              <ul>
+                {% for message in erreurs %}
+                  <li>{{ message }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+          {% endif %}
           <form method="post" action="/reservations/{{ emprunt.id }}/avis">
             <input type="hidden" name="item_id" value="{{ item.id }}">
             <label for="note-{{ emprunt.id }}">Note</label>

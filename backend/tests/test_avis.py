@@ -103,6 +103,7 @@ def test_ac_01_4_tiers_ne_peut_pas_evaluer_l_emprunt_d_un_autre_renvoie_403(
     response = client_carol.post(_avis(emprunt_termine["id"]), json={"note": 1})
 
     assert response.status_code == 403
+    assert "Seul l'emprunteur" in response.json()["detail"]
     assert _nombre_avis(db) == 0
 
 
@@ -113,6 +114,7 @@ def test_ac_01_5_preteur_ne_peut_pas_evaluer_l_emprunt_de_son_objet_renvoie_403(
     response = client_alice.post(_avis(emprunt_termine["id"]), json={"note": 5})
 
     assert response.status_code == 403
+    assert "s'évaluer" in response.json()["detail"]
     assert _nombre_avis(db) == 0
 
 
@@ -266,6 +268,18 @@ def test_ac_01_12_avis_sur_un_emprunt_absent_renvoie_404(client_bob: TestClient)
     assert "introuvable" in response.json()["detail"]
 
 
+# Hors critère : l'auteur vient du jeton, un corps qui le nomme est refusé (`extra="forbid"`).
+def test_avis_avec_auteur_id_dans_le_corps_renvoie_422(
+    client_bob: TestClient, db: Session, item_velo: dict[str, Any], emprunt_termine: dict[str, Any]
+) -> None:
+    # When : Bob tente de signer son avis du nom d'Alice
+    corps = {"note": 4, "auteur_id": item_velo["owner"]["id"]}
+    response = client_bob.post(_avis(emprunt_termine["id"]), json=corps)
+
+    assert response.status_code == 422
+    assert _nombre_avis(db) == 0
+
+
 # US-02 : réputation d'un prêteur. Lue par le client anonyme, la route est publique.
 
 
@@ -292,6 +306,25 @@ def test_ac_02_1_reputation_donne_le_nom_la_moyenne_et_le_nombre(
     assert reputation["nombre_avis"] == 2
 
 
+# Hors critère : 4, 4 et 5 font 4,333…, la moyenne rendue est arrondie à une décimale.
+def test_moyenne_arrondie_a_une_decimale(
+    client: TestClient,
+    client_alice: TestClient,
+    client_bob: TestClient,
+    item_velo: dict[str, Any],
+    emprunt_termine: dict[str, Any],
+) -> None:
+    deuxieme = _emprunt_termine(client_bob, client_alice, item_velo["id"], 20, 25)
+    troisieme = _emprunt_termine(client_bob, client_alice, item_velo["id"], 30, 35)
+    for emprunt, note in ((emprunt_termine, 4), (deuxieme, 4), (troisieme, 5)):
+        assert client_bob.post(_avis(emprunt["id"]), json={"note": note}).status_code == 201
+
+    reputation = client.get(_reputation(item_velo["owner"]["id"])).json()
+
+    assert reputation["note_moyenne"] == 4.3
+    assert reputation["nombre_avis"] == 3
+
+
 def test_ac_02_2_avis_du_plus_recent_au_plus_ancien_avec_auteur_et_date(
     client: TestClient,
     client_alice: TestClient,
@@ -299,20 +332,28 @@ def test_ac_02_2_avis_du_plus_recent_au_plus_ancien_avec_auteur_et_date(
     client_carol: TestClient,
     item_velo: dict[str, Any],
     emprunt_termine: dict[str, Any],
+    db: Session,
 ) -> None:
-    # Given : un avis de Bob, puis un avis de Carol
+    # Given : un avis de Carol, puis un avis de Bob, celui de Bob étant daté de la veille.
+    # Dans un test tout se passe dans une transaction, `now()` ne bouge pas : sans cette date
+    # forcée, seul le départage par `id` serait prouvé. Ici l'avis le plus récent (Carol) a le
+    # plus petit `id`, donc un tri par `id` seul le placerait en second.
     emprunt_carol = _emprunt_termine(client_carol, client_alice, item_velo["id"], 20, 25)
+    avis_carol = client_carol.post(_avis(emprunt_carol["id"]), json={"note": 2}).json()
     avis_bob = client_bob.post(
         _avis(emprunt_termine["id"]), json={"note": 4, "commentaire": "Ponctuelle et arrangeante"}
     ).json()
-    avis_carol = client_carol.post(_avis(emprunt_carol["id"]), json={"note": 2}).json()
+    assert avis_carol["id"] < avis_bob["id"]
+    en_base = db.get(Avis, avis_bob["id"])
+    en_base.created_at = en_base.created_at - timedelta(days=1)
+    db.flush()
 
     # When
     response = client.get(_reputation(item_velo["owner"]["id"]))
 
     # Then : le plus récent (Carol) en premier, chacun avec note, commentaire, date et auteur
     assert response.status_code == 200
-    assert response.json()["avis"] == [avis_carol, avis_bob]
+    assert [avis["id"] for avis in response.json()["avis"]] == [avis_carol["id"], avis_bob["id"]]
     premier, second = response.json()["avis"]
     assert premier["auteur"]["display_name"] == "Carol"
     assert second["auteur"]["display_name"] == "Bob"
@@ -416,8 +457,17 @@ MES_EMPRUNTS = "/reservations/mes-emprunts-termines"
 
 
 def test_ac_03_1_emprunt_termine_sans_avis_est_a_evaluer(
-    client_bob: TestClient, item_velo: dict[str, Any], emprunt_termine: dict[str, Any]
+    client_alice: TestClient,
+    client_bob: TestClient,
+    item_velo: dict[str, Any],
+    emprunt_termine: dict[str, Any],
 ) -> None:
+    # Given : Bob a aussi un emprunt terminé d'un autre objet d'Alice, sa tente. Il ne doit pas
+    # apparaître sur la fiche du vélo.
+    tente = client_alice.post("/items", json={"titre": "Tente deux places", "tarif_jour": 12})
+    assert tente.status_code == 201
+    _emprunt_termine(client_bob, client_alice, tente.json()["id"], 10, 15)
+
     # Given : Bob a aussi, sur le même vélo, un emprunt encore actif et une réservation annulée
     debut_actif, debut_annule = date.today() + timedelta(days=20), date.today() + timedelta(days=30)
     actif = client_bob.post(
@@ -446,7 +496,7 @@ def test_ac_03_1_emprunt_termine_sans_avis_est_a_evaluer(
     # When : Bob lit ses emprunts terminés de ce vélo
     response = client_bob.get(MES_EMPRUNTS, params={"item_id": item_velo["id"]})
 
-    # Then : seul l'emprunt terminé apparaît, et il reste à évaluer
+    # Then : seul l'emprunt terminé du vélo apparaît, et il reste à évaluer
     assert response.status_code == 200
     assert response.json() == [
         {

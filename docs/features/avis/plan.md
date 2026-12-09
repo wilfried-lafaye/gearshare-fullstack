@@ -68,10 +68,12 @@
   `cascade="all, delete-orphan"`. Sans cela, quand SQLAlchemy supprime les réservations d'un objet,
   il tente de mettre `avis.reservation_id` à `NULL` et la suppression de l'objet échoue.
 - **Ordre des vérifications au dépôt** (du plus général au plus précis, comme `cancel`) :
-  emprunt absent `404` → l'auteur n'est pas l'emprunteur `403` → l'auteur est le prêteur `403` →
+  emprunt absent `404` → l'auteur est le prêteur `403` → l'auteur n'est pas l'emprunteur `403` →
   emprunt `active` `409` (« pas terminé ») ou `annulee` `409` (« n'a pas eu lieu ») → avis déjà
   présent `409`. Même logique pour la clôture : `404` → pas propriétaire `403` → déjà `terminee`
-  `409` ou `annulee` `409`, avec un message distinct par statut.
+  `409` ou `annulee` `409`, avec un message distinct par statut. Ordre des deux `403` inversé
+  après la revue (2026-12-09) : le prêteur est vérifié en premier, pour que le scénario de
+  AC-01.5 (Alice sur l'emprunt de Bob) reçoive le message « ne peut pas s'évaluer lui-même ».
 - **Deux avis simultanés sur le même emprunt** : la vérification « avis déjà présent » ne suffit
   pas, les deux requêtes peuvent la passer avant que l'une n'insère. La seconde bute alors sur
   `uq_avis_reservation_id`. `AvisRepository.add` fait l'insertion dans un point de sauvegarde

@@ -77,9 +77,5 @@ class ReservationService:
             raise ConflitMetier(
                 f"La réservation {reservation_id} est annulée, elle ne peut pas être clôturée"
             )
-        if reservation.statut != "active":
-            raise ConflitMetier(
-                f"Réservation {reservation_id} non clôturable (statut : {reservation.statut})"
-            )
         reservation.statut = "terminee"
         return self.reservations.save(reservation)
