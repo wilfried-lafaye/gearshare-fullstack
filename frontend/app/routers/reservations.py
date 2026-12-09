@@ -61,3 +61,26 @@ def annuler(
             erreurs=["Cette réservation est déjà annulée."],
         )
     return RedirectResponse(f"/items/{item_id}?annulation=ok", status_code=303)
+
+
+@router.post("/reservations/{reservation_id}/cloture")
+def cloturer(
+    request: Request,
+    reservation_id: int,
+    token: Token,
+    item_id: Annotated[int, Form()],
+) -> Response:
+    """Clôture un prêt : 303 vers l'item, ou page de détail avec le message du backend en 404/409."""
+    try:
+        api_client.close_reservation(token, reservation_id)
+    except ApiError as exc:
+        if exc.status_code not in (404, 409):
+            raise  # 401 (connexion), 403 (pas le propriétaire)... : gestionnaire global
+        return render_detail(
+            request,
+            item_id,
+            token,
+            status_code=exc.status_code,
+            erreurs=exc.messages(),
+        )
+    return RedirectResponse(f"/items/{item_id}?cloture=ok", status_code=303)
