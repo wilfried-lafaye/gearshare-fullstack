@@ -135,3 +135,19 @@ def emprunt_termine(
     response = client_alice.post(f"/reservations/{reservation_active['id']}/cloture")
     assert response.status_code == 200
     return response.json()
+
+
+@pytest.fixture
+def reservation_annulee(
+    client_bob: TestClient, reservation_active: dict[str, Any]
+) -> dict[str, Any]:
+    """La réservation du vélo d'Alice par Bob, annulée par Bob.
+
+    Construite sur `reservation_active`, comme `emprunt_termine` : c'est la même réservation,
+    un test ne peut donc pas demander les deux à la fois.
+    """
+    response = client_bob.patch(
+        f"/reservations/{reservation_active['id']}", json={"statut": "annulee"}
+    )
+    assert response.status_code == 200
+    return response.json()

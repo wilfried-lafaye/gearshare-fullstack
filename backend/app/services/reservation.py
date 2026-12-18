@@ -52,9 +52,7 @@ class ReservationService:
         Réservé à l'emprunteur et au propriétaire de l'item.
         """
         reservation = self.get(reservation_id)
-        est_emprunteur = reservation.borrower_id == current_user_id
-        est_proprietaire = reservation.item.owner_id == current_user_id
-        if not (est_emprunteur or est_proprietaire):
+        if not reservation.a_pour_participant(current_user_id):
             raise AccesRefuse("Seuls l'emprunteur et le propriétaire peuvent annuler cette réservation")
         if reservation.statut != "active":
             raise ConflitMetier(

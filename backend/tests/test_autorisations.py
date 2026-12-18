@@ -10,6 +10,10 @@
 | Créer une réservation          | 401     | 201 (emprunteur = jeton)     |       |
 | Annuler une réservation        | 401     | 200 (emprunteur, propriétaire) | 403 |
 | Clôturer un prêt               | 401     | 200 (propriétaire)           | 403   |
+| Écrire dans un fil             | 401     | 201 (emprunteur, propriétaire) | 403 |
+| Lire un fil                    | 401     | 200 (emprunteur, propriétaire) | 403 |
+
+Les deux dernières lignes sont testées dans `test_messagerie.py`.
 """
 
 from datetime import date, timedelta

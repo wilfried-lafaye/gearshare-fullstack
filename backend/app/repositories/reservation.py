@@ -21,6 +21,8 @@ class ReservationRepository:
         stmt = select(Reservation)
         if item_id is not None:
             stmt = stmt.where(Reservation.item_id == item_id)
+        # Une requête pour tous les objets : `je_participe` lit le propriétaire de chacun.
+        stmt = stmt.options(selectinload(Reservation.item))
         stmt = stmt.order_by(Reservation.id).offset(skip).limit(limit)
         return list(self.db.scalars(stmt))
 
