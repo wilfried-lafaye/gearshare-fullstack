@@ -2,7 +2,7 @@ from collections.abc import Generator
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Path
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -11,11 +11,13 @@ from app.db.session import SessionLocal
 from app.models.user import User
 from app.repositories.avis import AvisRepository
 from app.repositories.item import ItemRepository
+from app.repositories.message import MessageRepository
 from app.repositories.reservation import ReservationRepository
 from app.repositories.user import UserRepository
 from app.services.auth import AuthService
 from app.services.avis import AvisService
 from app.services.item import ItemService
+from app.services.message import MessageService
 from app.services.reservation import ReservationService
 
 
@@ -59,6 +61,14 @@ def get_avis_service(db: DbSession) -> AvisService:
 AvisServiceDep = Annotated[AvisService, Depends(get_avis_service)]
 
 
+def get_message_service(db: DbSession) -> MessageService:
+    """Assemble le service de messagerie sur la session de la requête."""
+    return MessageService(MessageRepository(db), ReservationRepository(db))
+
+
+MessageServiceDep = Annotated[MessageService, Depends(get_message_service)]
+
+
 def get_auth_service(db: DbSession) -> AuthService:
     """Assemble le service des comptes sur la session de la requête."""
     return AuthService(UserRepository(db))
@@ -98,3 +108,16 @@ def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def verifier_acces_au_fil(
+    current_user: CurrentUser,
+    service: MessageServiceDep,
+    reservation_id: int = Path(ge=1),
+) -> None:
+    """Refuse l'accès au fil d'une réservation avant que le corps de la requête ne soit validé.
+
+    La règle reste dans le service : cette dépendance ne fait que l'appeler plus tôt, pour que
+    l'ordre des refus soit 401, 404, 403, puis 422.
+    """
+    service.verifier_acces(reservation_id, user_id=current_user.id)

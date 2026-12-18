@@ -40,8 +40,18 @@ class Reservation(Base):
     avis: Mapped["Avis | None"] = relationship(
         back_populates="reservation", uselist=False, cascade="all, delete-orphan"
     )
+    # Le fil de la réservation. Même raison que pour `avis` pour la cascade ;
+    # `passive_deletes` laisse la base supprimer les messages (ON DELETE CASCADE) sans que
+    # l'ORM les charge un par un.
+    messages: Mapped[list["Message"]] = relationship(
+        back_populates="reservation", cascade="all, delete-orphan", passive_deletes=True
+    )
 
     @property
     def avis_laisse(self) -> bool:
         """Vrai si l'emprunteur a déjà évalué cet emprunt."""
         return self.avis is not None
+
+    def a_pour_participant(self, user_id: int) -> bool:
+        """Vrai si cet utilisateur est l'emprunteur ou le propriétaire de l'objet réservé."""
+        return user_id in (self.borrower_id, self.item.owner_id)

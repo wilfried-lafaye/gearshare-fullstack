@@ -65,3 +65,9 @@ nav { align-items: center; }
 nav .connexion, nav .deconnexion { margin-left: auto; }
 nav .deconnexion { display: block; max-width: none; }
 nav .deconnexion button { padding: 0; background: none; font: inherit; }
+
+
+/* Fil de discussion : espaces et retours à la ligne gardés tels que saisis */
+.fil { padding-left: 0; list-style: none; }
+.fil li { padding: 0.5rem 0; border-bottom: 1px solid var(--couleur-bordure); }
+.contenu-message { margin: 0.25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

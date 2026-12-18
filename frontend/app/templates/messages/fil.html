@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}Discussion — GearShare{% endblock %}
+
+{% block content %}
+<h1>Discussion</h1>
+
+<p>Réservation du {{ reservation.date_debut }} au {{ reservation.date_fin }}
+   ({{ {"active": "active", "annulee": "annulée", "terminee": "terminée"}[reservation.statut] }})</p>
+
+{% if messages %}
+  <ul class="fil">
+    {% for message in messages %}
+      <li>
+        <strong>{{ message.auteur.display_name }}</strong>, le {{ message.created_at[:10] }}
+        {# Affiché par {{ }} : Jinja échappe le HTML, un message ne peut pas injecter de balise.
+           Ne jamais ajouter |safe ici. #}
+        <p class="contenu-message">{{ message.contenu }}</p>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>Aucun message pour l'instant</p>
+{% endif %}
+
+<h2>Écrire un message</h2>
+
+{% if erreurs %}
+  <div class="alerte alerte-erreur">
+    <ul>
+      {% for message in erreurs %}
+        <li>{{ message }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endif %}
+<form method="post" action="/reservations/{{ reservation.id }}/messages">
+  <label for="contenu">Message (1 à 2000 caractères)</label>
+  {# Ni `required` ni `maxlength` : un message vide ou trop long est refusé par le backend,
+     avec son message, et la saisie est conservée. #}
+  <textarea id="contenu" name="contenu" rows="4">{{ saisie if saisie else "" }}</textarea>
+  <button type="submit">Envoyer</button>
+</form>
+
+<p><a href="/items/{{ reservation.item_id }}">Retour à la fiche de l'objet</a></p>
+{% endblock %}

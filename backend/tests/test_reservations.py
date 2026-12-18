@@ -181,3 +181,14 @@ def test_modifier_vers_un_statut_autre_qu_annulee_renvoie_422(
     )
 
     assert response.status_code == 422
+
+
+def test_fixture_reservation_annulee_est_annulee(
+    client_bob: TestClient, reservation_annulee: dict[str, Any]
+) -> None:
+    assert reservation_annulee["statut"] == "annulee"
+
+    relue = client_bob.get(f"/reservations/{reservation_annulee['id']}")
+
+    assert relue.status_code == 200
+    assert relue.json()["statut"] == "annulee"

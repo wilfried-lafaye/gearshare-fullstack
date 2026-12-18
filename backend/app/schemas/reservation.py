@@ -37,15 +37,16 @@ class ReservationUpdate(BaseModel):
 
 
 class ReservationRead(BaseModel):
-    """Réservation renvoyée par l'API, construite depuis l'objet SQLAlchemy."""
-
-    model_config = ConfigDict(from_attributes=True)
+    """Réservation renvoyée par l'API, construite par le router (`_vers_lecture`)."""
 
     id: int
     item_id: int
     date_debut: date
     date_fin: date
     statut: Literal["active", "annulee", "terminee"]
+    # Vrai si l'utilisateur du jeton est l'emprunteur ou le prêteur. Dépend de qui demande :
+    # ce n'est pas un attribut de la réservation, `from_attributes` ne pourrait pas le lire.
+    je_participe: bool
 
 
 class EmpruntTermineRead(BaseModel):
