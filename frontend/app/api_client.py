@@ -145,5 +145,29 @@ class ApiClient:
             json={"note": note, "commentaire": commentaire},
         )
 
+    def get_reservation(self, token: str | None, reservation_id: int) -> dict[str, Any]:
+        """Renvoie une réservation (`GET /reservations/{id}`) ; `ApiError` 404 si elle n'existe pas."""
+        return self._send("GET", f"/reservations/{reservation_id}", token=token)
+
+    def list_messages(self, token: str | None, reservation_id: int) -> list[dict[str, Any]]:
+        """Renvoie le fil d'une réservation (`GET /reservations/{id}/messages`), du plus ancien
+        message au plus récent ; `ApiError` 403 si l'utilisateur n'y participe pas, 404 si la
+        réservation est absente."""
+        return self._send("GET", f"/reservations/{reservation_id}/messages", token=token)
+
+    def create_message(
+        self, token: str | None, reservation_id: int, contenu: str
+    ) -> dict[str, Any]:
+        """Envoie un message (`POST /reservations/{id}/messages`) ; `ApiError` 403 si
+        l'utilisateur ne participe pas à la réservation, 404 si elle est absente, 422 si le
+        message ne fait pas de 1 à 2000 caractères."""
+        # Pas d'auteur : le backend le déduit du jeton.
+        return self._send(
+            "POST",
+            f"/reservations/{reservation_id}/messages",
+            token=token,
+            json={"contenu": contenu},
+        )
+
 
 api_client = ApiClient(base_url=os.environ["API_BASE_URL"])

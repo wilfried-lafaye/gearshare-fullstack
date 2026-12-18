@@ -91,6 +91,11 @@
                 </form>
               {% endif %}
             {% endif %}
+            {# Quel que soit le statut. Affichage seulement : `je_participe` vient du backend,
+               qui refuse de toute façon le fil à un tiers (403). #}
+            {% if reservation.je_participe %}
+              <a href="/reservations/{{ reservation.id }}/messages">Discussion</a>
+            {% endif %}
           </td>
         </tr>
       {% endfor %}
